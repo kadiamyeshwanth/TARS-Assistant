@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Security: the terminal tool's "safe command" allowlist could be bypassed.** `command_risk` collapsed line breaks before checking, but ran the original text, so `git status` + newline + `Remove-Item ...` was classified safe and ran without asking (a model-issued command, e.g. after prompt injection from a web page or file). Multi-line input now always asks. Also fixed: the allowlist matched string prefixes (`ver` allowed `verclsid.exe`), and "read-only" git forms that write or run programs (`git branch -D`, `git branch <name>`, `--output=`, `--ext-diff`, `--textconv`, `-c`) were auto-run; they now ask. Whole-word matching; regression test `test_safe_allowlist_cannot_be_bypassed`. 238 tests pass.
+
 - **Renamed AURA to TARS** everywhere: window, tray, voice and persona, wake
   word ("TARS" / "hey TARS"; both are in the offline model's vocabulary),
   installer and executable (`TARS.exe`, `tars.spec`, `installer/tars.iss`),

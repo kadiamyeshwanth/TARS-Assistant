@@ -142,16 +142,47 @@ _SAFE_PREFIXES = (
 )
 
 
+# git sub-commands on the allowlist are read-only only without these flags: they write files, or make git run
+# an external program named in the repository's own config. Branch-changing forms are handled separately.
+_GIT_UNSAFE_FLAGS = re.compile(
+    r"(^|\s)(--output(=|\s|$)|-o\s|--ext-diff|--textconv|--exec|--upload-pack|--receive-pack|-c\s|--config|--git-dir|--work-tree)", re.I)
+_GIT_BRANCH_LISTING = {"-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--list", "-l", "--show-current",
+                       "--merged", "--no-merged", "--contains", "--no-contains", "--sort", "--format", "--color", "--no-color"}
+_GIT_BRANCH_VALUE_FLAGS = {"--merged", "--no-merged", "--contains", "--no-contains", "--sort", "--format"}
+
+
+def _git_is_read_only(low: str) -> bool:
+    if _GIT_UNSAFE_FLAGS.search(low):
+        return False
+    if low == "git branch" or low.startswith("git branch "):
+        # `git branch <name>` creates a branch and -d/-D/-m/-M/-c/-u change them: only listing forms are read-only.
+        args = low[len("git branch"):].split()
+        for i, a in enumerate(args):
+            if a in _GIT_BRANCH_LISTING:
+                continue
+            if i > 0 and args[i - 1] in _GIT_BRANCH_VALUE_FLAGS:   # the value of --merged/--contains/...
+                continue
+            return False
+    return True
+
+
 def command_risk(command: str) -> str:
     """'blocked', 'safe' (read-only allowlist) or 'confirm'."""
     c = " ".join(command.strip().split())
     if any(p.search(c) for p in _BLOCKED):
         return "blocked"
-    if re.search(r"[;&|<>`]|\$\(", c):     # chaining / redirection: never auto-run
+    # Line breaks separate PowerShell statements just like `;`, and the split() above hides them, so a "safe"
+    # first line could smuggle anything in on the next. Test the raw text: chaining/redirection never auto-runs.
+    if re.search(r"[\r\n;&|<>`]|\$\(", command.strip()):
         return "confirm"
     low = c.lower()
-    if any(low == p.strip() or low.startswith(p) for p in _SAFE_PREFIXES):
-        return "safe"
+    for p in _SAFE_PREFIXES:
+        word = p.strip()
+        # whole-word match: "ver" must not make "verclsid.exe" safe, nor "ls" make "lsass" safe
+        if low == word or low.startswith(word + " "):
+            if word.startswith("git") and not _git_is_read_only(low):
+                return "confirm"
+            return "safe"
     return "confirm"
 
 

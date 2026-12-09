@@ -219,6 +219,25 @@ class ConfirmationTests(BrainTestCase):
         self.assertEqual(command_risk("git status; del x"), "confirm")
         self.assertEqual(command_risk("npm install"), "confirm")
 
+    def test_safe_allowlist_cannot_be_bypassed(self):
+        # A line break separates statements in PowerShell: "safe" first line, anything on the second.
+        for command in ("git status\nRemove-Item C:/Users/x/Documents -Recurse", "echo hi\rRemove-Item x",
+                        "git log\r\ndel important.txt"):
+            self.assertEqual(command_risk(command), "confirm", repr(command))
+        self.assertEqual(command_risk("dir\n"), "safe")          # a trailing newline alone is harmless
+        # git "read-only" commands that write files, change branches or run configured programs
+        for command in ("git branch -D main", "git branch -d old", "git branch -m new", "git branch feature-x",
+                        "git diff --output=out.txt", "git show --ext-diff", "git log --textconv", "git -c core.pager=x log"):
+            self.assertEqual(command_risk(command), "confirm", command)
+        for command in ("git branch", "git branch -a", "git branch -vv", "git branch --show-current",
+                        "git branch --merged main", "git diff", "git log --oneline -5", "git show HEAD~1"):
+            self.assertEqual(command_risk(command), "safe", command)
+        # the allowlist is by whole word, not by string prefix
+        for command in ("verclsid.exe /S", "lsass.exe", "directoryhack", "typewriter.exe", "echoer"):
+            self.assertEqual(command_risk(command), "confirm", command)
+        for command in ("ver", "dir C:/", "ls", "echo hello", "type notes.txt", "where python"):
+            self.assertEqual(command_risk(command), "safe", command)
+
 
 class HonestyGuardTests(BrainTestCase):
     def test_claimed_action_without_a_tool_gets_corrected(self):
