@@ -19,6 +19,11 @@ class Endpointer:
 
     ``process`` returns ``waiting``, ``speaking``, ``done`` or ``timeout``;
     the captured utterance is in ``audio`` once done.
+
+    With a ``vad`` (``tars.voice.vad.SileroStream``) the neural model decides
+    what counts as voice: a capture starts on a clear speech probability and
+    ends when the probability drops, so a fan, keyboard or music can neither
+    open a capture nor hold one open, and speech over a fan still registers.
     """
 
     def __init__(
@@ -34,7 +39,15 @@ class Endpointer:
         margin: float = 3.0,
         start_frames: int = 3,
         silence_tolerance: float = 0.25,
+        vad=None,
+        vad_start: float = 0.5,
+        vad_keep: float = 0.35,
     ) -> None:
+        self._vad = vad
+        self._vad_start = vad_start
+        self._vad_keep = vad_keep
+        if vad is not None:
+            vad.reset()
         self._silence_frames = max(1, silence_ms // FRAME_MS)
         self._max_ms = max_ms
         self._start_timeout_ms = start_timeout_ms
@@ -93,6 +106,15 @@ class Endpointer:
         level = rms(frame)
         loud = level > self.threshold
         self._track_noise(level)
+        if self._vad is not None:
+            # The neural model decides what is a voice. Measured: speech over a fan never cleared the
+            # energy threshold (3x the fan) while Silero still read ~1.0, so energy is only a floor
+            # here (above the room's own level), and the model's verdict over the last ~100 ms rules.
+            self._vad.feed(frame)
+            if self._started:
+                loud = self._vad.peak(3) >= self._vad_keep
+            else:
+                loud = self._vad.peak(2) >= self._vad_start and level > max(self._noise * 1.5, 60.0)
         if self._started or loud:
             self.peak = max(self.peak, level)
 

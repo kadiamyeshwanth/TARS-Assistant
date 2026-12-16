@@ -244,6 +244,22 @@ AudioManager (one sounddevice stream, 30 ms frames @ 16 kHz)
 - `fallback_view.py` — same rig/animator projected with numpy and filled
   with QPainter; used automatically when OpenGL fails.
 
+## Integrations (`tars/integrations/`)
+
+- `__init__.py`: the integration list (id, what it does, default, needed env vars, privacy note),
+  `is_enabled` / `set_enabled` (stored under `integrations` in config.json), `status_lines`.
+- `commands.py`: spoken switches ("enable whatsapp", "revoke all permissions", "what have you done
+  today"). The brain runs this before any model, so only the user's words can change a switch.
+- `tools.py`: brain tools for screen, camera, contacts, calls, messages, email, Telegram, Home
+  Assistant, reminders and activity, each with a `risk` level, an `integration` switch, and a `when`
+  topic regex. `ToolRegistry.schemas(context)` offers a tool only when it's enabled and on topic.
+  `ToolRegistry.run` refuses switched-off tools and logs every run (and every confirmed pending action)
+  to `tars/core/activity.py`.
+- `vision.py` (screenshot, Windows OCR via PowerShell WinRT, one-frame camera capture, Groq vision),
+  `comms.py` (tel:/whatsapp:/mailto:/tg: links, SMTP, read-only IMAP, Telegram Bot API),
+  `contacts.py` (contacts.json, phone normalisation, vCard import), `home_assistant.py` (REST).
+- What's possible and what isn't, with the research behind it: `docs/CAPABILITIES.md`.
+
 ## Personality (`tars/personality/`)
 
 `PersonalityProfile` (humor, sarcasm, honesty, professionalism 0–100;

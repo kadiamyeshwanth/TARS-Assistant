@@ -36,13 +36,17 @@ from tars.brain.providers import ProviderError, ProviderManager, StreamEnd, Text
 from tars.brain.tools import PendingAction, ToolRegistry
 from tars.config.settings import get_settings
 from tars.core.models import AssistantState
+from tars import integrations
+from tars.integrations.commands import handle_integration_command
 from tars.personality import PersonalityProfile, handle_setting_command, style_corrections
 
 logger = logging.getLogger(__name__)
 
 MAX_STEPS = 6
 MAX_RATE_WAIT = 12.0     # seconds worth waiting for a rate limit to reset rather than going offline
-_ACTION_TOOLS = {"computer", "write_file", "run_command", "confirmed"}
+_ACTION_TOOLS = {"computer", "write_file", "run_command", "confirmed", "save_contact", "import_contacts",
+                 "whatsapp_message", "open_phone_link", "email_draft", "telegram_notify_me", "open_telegram_chat",
+                 "home_control", "look_through_camera"}
 _CLAIMS_ACTION = re.compile(
     r"\b(?:is now (?:open|running|closed|playing|muted|set)|has been (?:created|opened|saved|deleted|moved|launched|"
     r"started|closed|written|set)|i'?ve (?:opened|created|launched|started|closed|deleted|moved|written|"
@@ -106,6 +110,11 @@ with read_webpage when snippets aren't enough, then answer and list the sources 
 links at the end. If you can't search, say your information may be out of date; never invent current events.
 - Confirmations: some actions come back "NOT DONE YET". Then ask the user the short yes/no question \
 and stop; the system runs it when they say yes.
+- Multi-step requests ("find the report and email it to Ravi"): do the steps in order with tools, check \
+each result before the next, and stop at the first failure or confirmation and say where things stand. \
+Calls, sent emails and anything that reaches another person always wait for the user's yes. A WhatsApp \
+message you open is typed in but not sent: say the user presses Send. A switched-off integration stays \
+off: tell the user how to turn it on, never work around it.
 - Memory: when the user shares a lasting fact or preference (name, favourite language, projects, \
 routines) or asks you to remember something, call remember and mention it in a few words. Save stable, \
 high-level facts about the user as short statements ("building a Pac-Man clone", "prefers Python"): not \
@@ -134,6 +143,7 @@ class Brain:
         self._rng = rng or random.Random()
         self.summary, self.history = self.memory.load_conversation()
         self._pending: PendingAction | None = None
+        self._confirmed_outcome = ""
         self._cancel = threading.Event()
         self._lock = threading.Lock()                # one turn at a time
         self._summarizing = False
@@ -159,6 +169,7 @@ class Brain:
         text = (text or "").strip()
         with self._lock:
             self._cancel.clear()
+            self._confirmed_outcome = ""
             started = time.perf_counter()
             if not text:
                 return self._finish(TurnResult("I didn't catch anything.", False, "command"), emit, started, record=False)
@@ -166,6 +177,9 @@ class Brain:
 
             # 1. Personality dials: instant, deterministic.
             reply = handle_setting_command(text, self.settings)
+            if reply is None:
+                # Permission switches come from the user's own words only, never from a model.
+                reply = handle_integration_command(text)
             if reply is not None:
                 self._remember_turn(text, reply)
                 return self._finish(TurnResult(reply, True, "personality"), emit, started)
@@ -240,7 +254,7 @@ class Brain:
         profile = PersonalityProfile.from_settings(self.settings)
         system = self._system_prompt(profile, user_text)
         turn: list[dict] = [{"role": "user", "content": user_text}] + (injected or [])
-        tools = self.tools.schemas()
+        tools = self.tools.schemas(context=f"{self._last_user_text()} {user_text}")
         tool_names: list[str] = []
         first = (self.providers.available() or [None])[0]
         prefetched: list[dict] = []
@@ -318,13 +332,20 @@ class Brain:
                 # Every provider failed before saying anything. If they are only rate-limited
                 # and one resets soon, wait for it (once per turn) instead of giving up.
                 wait = self.providers.soonest_ready()
+                # (Measured: an unreachable local Ollama in the error list used to block this wait.)
                 if not rate_waited and wait is not None and wait <= MAX_RATE_WAIT \
-                        and errors and all(e.kind in ("rate_limit", "quota") for e in errors[-3:]):
+                        and any(e.kind in ("rate_limit", "quota") for e in errors):
                     rate_waited = True
                     emit(ToolActivity("rate_limit", "start", f"waiting {wait:.0f} s for the model's limit to reset"))
                     if not self._cancel.wait(wait + 0.2):
                         emit(ToolActivity("rate_limit", "done", "resumed"))
                         continue
+                if injected is not None and self._confirmed_outcome:
+                    # The confirmed action already ran: report its real result rather than "offline".
+                    reply = self._confirmed_outcome
+                    emit(Delta(reply))
+                    self._remember_turn(user_text, reply)
+                    return self._finish(TurnResult(reply, True, "confirmation", tools=tool_names), emit, started)
                 reasons = " ".join(dict.fromkeys(e.explain() for e in errors)) or self.providers.explain_unavailable()
                 return self._offline(user_text, emit, started, reasons=reasons)
 
@@ -337,6 +358,13 @@ class Brain:
                                          "function": {"name": c.name, "arguments": c.raw_arguments or "{}"}}
                                         for c in end.tool_calls]})
             for call in end.tool_calls:
+                if confirmation:
+                    # One question at a time: a second action must not replace the one the user is
+                    # about to answer (their "yes" would run the wrong thing), nor run ahead of it.
+                    turn.append({"role": "tool", "tool_call_id": call.id,
+                                 "content": "NOT RUN: an earlier action is waiting for the user's yes. Ask that "
+                                            "question and stop."})
+                    continue
                 tool_names.append(call.name)
                 emit(ToolActivity(call.name, "start", _brief_args(call.arguments)))
                 self._set_state(AssistantState.EXECUTING)
@@ -360,6 +388,13 @@ class Brain:
         if not reply:
             reply = "Done." if tool_names else "I came up empty on that one. Try asking another way."
             emit(Delta(reply))
+        # A pending action's exact question must reach the user (who gets called, what gets sent),
+        # not a model's paraphrase of it.
+        if confirmation and self._pending is not None and not self._pending.assistant \
+                and self._pending.question not in reply:
+            extra = f"\n\n{self._pending.question}"
+            emit(Delta(extra))
+            reply += extra
         # Smaller models sometimes say "noted, I'll remember that" without calling the tool.
         # Make the claim true (the secrets filter still applies) rather than leave it false.
         if "remember" not in tool_names and _CLAIMS_MEMORY.search(reply) and self.memory.enabled:
@@ -444,6 +479,7 @@ class Brain:
             emit(Delta(reply))
             self._remember_turn(text, reply)
             return self._finish(TurnResult(reply, outcome.ok, "confirmation"), emit, started)
+        self._confirmed_outcome = outcome.content[:600]
         note = {"role": "system", "content": f"The user confirmed: {pending.question} It has now run. Result:\n"
                                              f"{outcome.content}\nTell the user what happened, briefly."}
         return self._model_turn(text, emit, started, injected=[note])
@@ -486,6 +522,10 @@ class Brain:
         habits = style_corrections([m["content"] for m in self.history if m["role"] == "assistant"])
         if habits:
             directive += " " + " ".join(habits)
+        off = [i.name for i in integrations.INTEGRATIONS.values() if not integrations.is_enabled(i.id)]
+        if off:
+            env += (" Switched off by the user (if asked, say it's off and that saying 'enable <name>' or "
+                    f"Settings turns it on; don't offer workarounds): {', '.join(off)}.")
         return "\n\n".join(p for p in (profile.persona_prompt(), _GUIDE, env, mem, summary, directive) if p)
 
     def _window(self, provider) -> list[dict]:

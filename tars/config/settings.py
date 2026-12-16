@@ -69,6 +69,10 @@ _DEFAULTS: dict[str, Any] = {
     "calendar_ics": "",          # private iCal URL or .ics path; or say: remember that my calendar link is ...
     "project_roots": [],         # extra folders to search for "open my X project"
     "openai_model": "gpt-4o-mini",
+    # Integrations: per-integration on/off switches (see tars/integrations). Missing = its default.
+    "integrations": {},
+    "default_country_code": "91",  # added to 10-digit phone numbers in contacts
+    "vad_enabled": True,           # Silero VAD confirms speech before a capture starts (ignores fans/clicks)
 }
 
 

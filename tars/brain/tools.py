@@ -15,6 +15,14 @@ brain asks the user and runs it only on an explicit yes.
   anything else asks first; destructive patterns are refused outright.
 * ``system_status``, ``web_search``, ``read_webpage``, ``remember``,
   ``forget``, ``list_memories``.
+* Integration tools (screen, camera, calls, messaging, email, smart home,
+  reminders, activity) come from ``tars.integrations.tools``.
+
+Permission levels (``Tool.risk``): ``read`` (looks only), ``low`` (small,
+reversible actions), ``confirm`` (always asks first: sending, calling,
+deleting, unlocking, spending) and ``restricted`` (refused). A tool that
+belongs to a switched-off integration is neither offered nor run. Every run,
+and every confirmed action, is written to the activity history.
 """
 from __future__ import annotations
 
@@ -31,8 +39,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from tars import integrations
 from tars.brain import research
 from tars.config.settings import get_settings
+from tars.core.activity import activity_log
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +66,9 @@ class Tool:
     parameters: dict[str, Any]
     handler: Callable[..., ToolResult]
     timeout_note: str = ""
+    risk: str = "read"           # read | low | confirm | restricted
+    integration: str = ""        # switch in tars.integrations; "" = core tool
+    when: str = ""               # regex: offered only when the conversation matches ("" = always)
 
     def schema(self) -> dict:
         return {"type": "function", "function": {"name": self.name, "description": self.description,
@@ -208,15 +221,38 @@ def _run_powershell(command: str, cwd: Path, timeout: float = 90.0) -> ToolResul
 # Registry                                                                      #
 # --------------------------------------------------------------------------- #
 
+# Core tools offered only when the conversation is near their topic (the rest are always offered).
+# Small talk then costs ~600 fewer tokens per request, which matters on 8k-tokens-a-minute free tiers.
+_FILES = (r"\b(files?|folders?|directory|documents?|downloads|desktop|pdf|docx?|csv|txt|notes?|read|write|save|"
+          r"create|draft|open|find|where|list|contents?|code|script|project|repo|\.\w{1,5})\b")
+_CORE_TOPICS = {
+    "run_command": (r"\b(run|command|terminal|powershell|shell|test|tests|install|version|git|npm|pip|python|node|"
+                    r"build|compile|script|process|port|ping|check)\b"),
+    "write_file": _FILES, "read_file": _FILES, "list_folder": _FILES, "find_files": _FILES,
+    "read_webpage": r"(https?://|www\.|\b(url|link|page|article|site|website|source|read more|blog|docs?)\b)",
+    "forget": r"\b(forget|delete|remove|erase|memor|remember)\w*",
+    "list_memories": r"\b(memor\w*|remember|know about me|saved)\b",
+}
+
+
 class ToolRegistry:
     def __init__(self, assistant=None, memory=None) -> None:
         self.assistant = assistant
         self.memory = memory
         self.tools: dict[str, Tool] = {}
         self._register_builtins()
+        from tars.integrations.tools import register_integration_tools
+        register_integration_tools(self)
 
-    def schemas(self) -> list[dict]:
-        return [t.schema() for t in self.tools.values()]
+    def schemas(self, context: str | None = None) -> list[dict]:
+        """Tools to offer. With *context* (recent user text), topic tools are offered only when it's
+        about their topic: every schema is re-sent with each request, and free tiers count tokens."""
+        return [t.schema() for t in self.tools.values() if self.allowed(t) and
+                (context is None or not t.when or re.search(t.when, context, re.I))]
+
+    @staticmethod
+    def allowed(tool: Tool) -> bool:
+        return tool.risk != "restricted" and (not tool.integration or integrations.is_enabled(tool.integration))
 
     def run(self, name: str, arguments: dict[str, Any]) -> ToolResult:
         tool = self.tools.get(name)
@@ -225,6 +261,14 @@ class ToolRegistry:
         if "_invalid_json" in arguments:
             return ToolResult(False, "The tool arguments were not valid JSON. Call the tool again with valid JSON.",
                               f"{name}: bad arguments")
+        if not self.allowed(tool):
+            integ = integrations.INTEGRATIONS.get(tool.integration)
+            label = integ.name if integ else name
+            activity_log().record(name, tool.risk, _args_text(arguments), "refused: switched off", False,
+                                  integration=tool.integration)
+            return ToolResult(False, f"{label} is switched off. Tell the user they can turn it on in Settings or "
+                                     f"by saying 'enable {integ.aliases[0] if integ else name}'. Don't try another "
+                                     "way to do it.", f"{name}: switched off")
         try:
             result = tool.handler(**arguments)
         except TypeError as exc:
@@ -235,9 +279,26 @@ class ToolRegistry:
             return ToolResult(False, f"{name} failed: {type(exc).__name__}: {exc}", f"{name} failed")
         if len(result.content) > MAX_RESULT_CHARS:
             result.content = result.content[:MAX_RESULT_CHARS] + "\n...[truncated]"
+        log = activity_log()
+        args_text = _args_text(arguments)
+        log.record(name, tool.risk, args_text,
+                   f"awaiting confirmation: {result.needs_confirmation}" if result.needs_confirmation else result.summary,
+                   result.ok, integration=tool.integration)
+        if result.pending is not None:
+            inner = result.pending
+
+            def confirmed_run() -> ToolResult:
+                outcome = inner()
+                log.record(name, tool.risk, args_text, outcome.summary or outcome.content[:200], outcome.ok,
+                           confirmed=True, integration=tool.integration)
+                return outcome
+
+            result.pending = confirmed_run
         return result
 
     def add(self, tool: Tool) -> None:
+        if not tool.when and tool.name in _CORE_TOPICS:
+            tool.when = _CORE_TOPICS[tool.name]
         self.tools[tool.name] = tool
 
     # ---- built-ins ---------------------------------------------------------
@@ -249,7 +310,7 @@ class ToolRegistry:
                       "media and volume; windows; screenshot; lock; battery/IP; open a named project; git; move, "
                       "rename or delete files. E.g. 'open vs code', 'set a timer for 10 minutes', 'pause music'. "
                       "Risky actions are confirmed with the user automatically.",
-                      _obj({"command": _str("A single plain-English command.")}, ["command"]), self._computer))
+                      _obj({"command": _str("A single plain-English command.")}, ["command"]), self._computer, risk="low"))
         self.add(Tool("system_status",
                       "Current CPU, memory, disk, battery, GPU, uptime and the top processes of this PC.",
                       _obj({}), self._system_status))
@@ -281,21 +342,21 @@ class ToolRegistry:
                       "notes, code, drafts the user asked to save.",
                       _obj({"path": _str("File path."), "content": _str("Full text to write."),
                             "mode": _str("create (fail if exists), overwrite, or append.", ["create", "overwrite", "append"])},
-                           ["path", "content"]), self._write_file))
+                           ["path", "content"]), self._write_file, risk="low"))
         self.add(Tool("run_command",
                       "Run a PowerShell command on the user's PC and return its output, e.g. to run a project's "
                       "tests, check versions, or inspect git. Read-only commands run immediately; anything that "
                       "changes things asks the user first; destructive commands are refused.",
                       _obj({"command": _str("The PowerShell command."),
-                            "cwd": _str("Working folder (default: user's home).")}, ["command"]), self._run_command))
+                            "cwd": _str("Working folder (default: user's home).")}, ["command"]), self._run_command, risk="low"))
         self.add(Tool("remember",
                       "Save a lasting fact about the user or an instruction for the future (preferences, projects, "
                       "names, routines). Never secrets. Use when the user states something worth keeping or asks "
                       "you to remember.",
                       _obj({"fact": _str("The fact, written as a full sentence."),
-                            "topic": _str("2-4 word topic key, e.g. 'favourite language'.")}, ["fact"]), self._remember))
+                            "topic": _str("2-4 word topic key, e.g. 'favourite language'.")}, ["fact"]), self._remember, risk="low"))
         self.add(Tool("forget", "Delete a saved memory by topic or description ('everything' clears all).",
-                      _obj({"what": _str("Topic or description of the memory.")}, ["what"]), self._forget))
+                      _obj({"what": _str("Topic or description of the memory.")}, ["what"]), self._forget, risk="low"))
         self.add(Tool("list_memories", "List everything currently saved in long-term memory.", _obj({}),
                       self._list_memories))
 
@@ -506,6 +567,10 @@ class ToolRegistry:
         if not items:
             return ToolResult(True, "Nothing saved yet.", "no memories")
         return ToolResult(True, "\n".join(f"- {k}: {v}" for k, v in items.items()), f"{len(items)} memories")
+
+
+def _args_text(arguments: dict[str, Any]) -> str:
+    return ", ".join(f"{k}={str(v)[:80]}" for k, v in arguments.items())
 
 
 def _read_pdf(p: Path) -> str:

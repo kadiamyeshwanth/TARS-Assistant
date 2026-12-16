@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
+
+from tars import integrations
 
 from tars.config.settings import get_settings
 from tars.ui import style
@@ -39,7 +41,14 @@ class SettingsPanel(QWidget):
     # ------------------------------------------------------------------ #
 
     def _init_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
 
         # ---- Voice ------------------------------------------------------
         voice = QGroupBox("Voice")
@@ -132,6 +141,32 @@ class SettingsPanel(QWidget):
         form.addRow("Screen awareness:", self.chk_screen)
         layout.addWidget(behaviour)
 
+        # ---- Integrations and privacy ---------------------------------------
+        # Each switch revokes or grants a whole integration at once; secrets stay in environment variables.
+        perms = QGroupBox("Integrations and privacy")
+        grid = QGridLayout(perms)
+        self.chk_integrations: dict[str, QCheckBox] = {}
+        for n, integ in enumerate(integrations.INTEGRATIONS.values()):
+            box = QCheckBox(integ.name)
+            box.setChecked(integrations.is_enabled(integ.id))
+            missing = integ.missing_env()
+            tip = f"Lets TARS {integ.what}. {integ.privacy}"
+            if missing:
+                tip += f"\nNeeds environment variables: {', '.join(missing)}"
+            box.setToolTip(tip)
+            grid.addWidget(box, n // 2, n % 2)
+            self.chk_integrations[integ.id] = box
+        row = (len(integrations.INTEGRATIONS) + 1) // 2
+        btn_activity = QPushButton("Activity history")
+        btn_activity.setToolTip("Everything TARS has run, with risk level and whether you confirmed it")
+        btn_activity.clicked.connect(lambda: self._open_data_file("logs/activity.jsonl"))
+        btn_contacts = QPushButton("Contacts file")
+        btn_contacts.setToolTip("contacts.json: the people TARS can call or message")
+        btn_contacts.clicked.connect(lambda: self._open_data_file("contacts.json", '{"contacts": []}'))
+        grid.addWidget(btn_activity, row, 0)
+        grid.addWidget(btn_contacts, row, 1)
+        layout.addWidget(perms)
+
         # ---- Windows ----------------------------------------------------
         windows = QGroupBox("Windows")
         form = QFormLayout(windows)
@@ -153,7 +188,20 @@ class SettingsPanel(QWidget):
         buttons.addWidget(btn_save)
         buttons.addWidget(btn_cancel)
         layout.addStretch()
-        layout.addLayout(buttons)
+        outer.addLayout(buttons)
+        self.resize(620, 720)
+
+    @staticmethod
+    def _open_data_file(relative: str, initial: str = "") -> None:
+        import os
+
+        from tars.config.paths import tars_home
+
+        path = tars_home() / relative
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(initial, encoding="utf-8")
+        os.startfile(str(path))  # noqa: S606 - a file in TARS's own data folder
 
     @staticmethod
     def _voice_names() -> list[str]:
@@ -200,6 +248,9 @@ class SettingsPanel(QWidget):
         s.set("notes_roots", [part.strip() for part in self.txt_notes.text().split(";") if part.strip()])
         s.set("api_enabled", self.chk_api.isChecked())
         s.set("debug_mode", self.chk_debug.isChecked())
+        for integration_id, box in self.chk_integrations.items():
+            if box.isChecked() != integrations.is_enabled(integration_id):
+                integrations.set_enabled(integration_id, box.isChecked())
 
         if self.chk_startup.isChecked() != startup.is_registered():
             startup.register_startup() if self.chk_startup.isChecked() else startup.unregister_startup()

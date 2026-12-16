@@ -270,7 +270,12 @@ class VoiceListener:
                 self.on_status("Listening...")
 
             start_timeout = int(self._follow_up_seconds * 1000) if follow_up else 5_000
-            endpointer = Endpointer(noise_floor=self._ambient, start_timeout_ms=start_timeout)
+            vad = None
+            if get_settings().get("vad_enabled", True):
+                from tars.voice.vad import shared_vad
+
+                vad = shared_vad()
+            endpointer = Endpointer(noise_floor=self._ambient, start_timeout_ms=start_timeout, vad=vad)
             state = "waiting"
             deadline = time.monotonic() + 20.0  # frames stopped arriving? never hang here
             self._cancel_capture.clear()

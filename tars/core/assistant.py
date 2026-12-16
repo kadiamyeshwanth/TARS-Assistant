@@ -107,6 +107,10 @@ class Assistant:
         # Optional external callbacks (set by UI)
         self.on_timer_fired: Callable[[str], None] | None = None
 
+    def restore_reminders(self) -> list[str]:
+        """Re-arm reminders saved before the last shutdown (call after on_timer_fired is set)."""
+        return self._productivity.restore(self.on_timer_fired)
+
     # ------------------------------------------------------------------ #
     # Public entry point                                                   #
     # ------------------------------------------------------------------ #

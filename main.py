@@ -104,10 +104,38 @@ def selftest() -> int:
             return "Kokoro neural voice installed"
         return f"Kokoro files missing in {kokoro_dir()}; Windows SAPI will be used"
 
+    def vad_check():
+        import numpy as np
+
+        from tars.voice.vad import SileroStream
+
+        SileroStream().feed(np.zeros(1024, dtype=np.int16))
+        return "Silero VAD (bundled with faster-whisper)"
+
+    def ocr_check():
+        from PIL import Image, ImageDraw, ImageFont
+
+        from tars.integrations.vision import ocr_image
+
+        img = Image.new("RGB", (420, 80), "white")
+        ImageDraw.Draw(img).text((10, 15), "TARS 42", fill="black", font=ImageFont.truetype("arial.ttf", 40))
+        text = " ".join(ocr_image(img))
+        if "42" not in text:
+            raise RuntimeError(f"Windows OCR misread a test image: {text!r}")
+        return "Windows OCR (local)"
+
+    def integrations_check():
+        from tars import integrations
+
+        on = [i.name for i in integrations.INTEGRATIONS.values() if integrations.is_enabled(i.id)]
+        return "on: " + (", ".join(on) if on else "none")
+
     for name, fn in (("UI", ui), ("Microphone", audio), ("Wake word (Vosk)", vosk_check),
                      ("Speech-to-text (Whisper)", whisper_check), ("Text-to-speech (SAPI)", sapi),
                      ("Windows integration", win32), ("3D stage", stage_check),
-                     ("Neural voice", voice), ("Brain (LLM)", brain)):
+                     ("Neural voice", voice), ("Voice activity (VAD)", vad_check),
+                     ("Screen reading (OCR)", ocr_check), ("Integrations", integrations_check),
+                     ("Brain (LLM)", brain)):
         check(name, fn)
 
     width = max(len(name) for name, _ in checks)
@@ -333,6 +361,7 @@ def main() -> int:
     tray.show()
 
     assistant.on_timer_fired = say
+    assistant.restore_reminders()
     window.set_speaker(speaker)
 
     listener.start()

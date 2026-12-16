@@ -93,10 +93,20 @@ TARS remembers lasting facts you tell it (preferences, projects, names) in `memo
 | Development | Find/open projects, terminal access, Git status, and validated branch, checkout, commit, push, and pull actions. |
 | Personal data | Open-Meteo weather, private iCal/ICS calendars, GitHub pages inferred from a project origin remote, and local BM25 note search. |
 | Brain | Streaming LLM conversation (Groq, local Ollama fallback) with tool calling: PC actions, files, terminal (validated), system status, web search with sources, memory. |
+| Screen and camera | Reads the screen with Windows' built-in OCR (local). Optional: describe the screen or a single camera photo with Groq's vision model. |
+| Calls and messages | Contacts (`contacts.json`, vCard import); calls through Phone Link after you confirm; WhatsApp and email drafts you send yourself; SMTP sending (confirmed) and read-only IMAP inbox; Telegram notifications to yourself. |
+| Smart home | Home Assistant devices: read states, control lights and switches; locks, doors and alarms ask first. |
 | Extensions | YAML workflows, Python plugins, and an authenticated local HTTP API. |
+
+**Full, honest status, including what needs setup and what isn't possible from a laptop and why:
+[docs/CAPABILITIES.md](docs/CAPABILITIES.md).**
 
 ## Safety and privacy
 
+- **Integrations have switches** (Settings → Integrations and privacy, or say "enable whatsapp" / "turn off the camera" / "revoke all permissions"). Only screen reading (local) is on by default. A switched-off integration's tools are neither offered nor run, and no tool or model can switch one on.
+- **Four permission levels**: read, low, confirm and restricted. Calls, sent emails, unlocking and anything else that reaches another person or the house wait for your yes, and show the exact recipient, number or text. Only one action can wait at a time.
+- **Activity history**: every tool run, its level, whether you confirmed it, and the outcome, in `logs/activity.jsonl` with secrets masked. Ask "what have you done today?".
+- Integration secrets (SMTP, IMAP, Telegram, Home Assistant) are read from environment variables only; they are never written to config.json or logs.
 - A three-tier policy separates safe, confirm-required, and always-confirm actions.
 - Unknown app launches require approval. File deletion uses the Windows Recycle Bin.
 - <code>--dry-run</code> plans potentially destructive work without executing it; Safe Mode allows read-only behavior only.
@@ -180,12 +190,15 @@ TARS stores runtime state in <code>%USERPROFILE%\.tars</code> by default. Set <c
 ├── config.json             settings, including API configuration
 ├── memory.json             remembered facts and paths
 ├── tasks.json              task-list data
+├── reminders.json          pending reminders (re-armed on start)
+├── contacts.json           people TARS can call or message
 ├── skills\                 user YAML workflows
 ├── plugins\                user Python plugins
 ├── models\                 downloaded speech models
 └── logs\
     ├── tars.log
-    └── commands.jsonl      masked audit trail
+    ├── commands.jsonl      masked audit trail
+    └── activity.jsonl      every tool run: risk level, confirmed or not, outcome
 ~~~
 
 The Controls drawer in the main window holds personality, voice character, and stage options. Tray → Settings controls microphone, wake word, base voice, safety prompts, local-model options, screen awareness, briefing, API, weather, calendar, and project roots.

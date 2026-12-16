@@ -4,6 +4,7 @@ from __future__ import annotations
 import queue
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
@@ -220,6 +221,14 @@ class FakeTranscriber:
 
 
 class ListenerTests(IsolatedTarsTestCase):
+    def setUp(self):
+        super().setUp()
+        # These frames are synthetic tones, which the real neural VAD rightly refuses as speech;
+        # the energy endpointer is what's under test here (VAD gating: test_integrations).
+        vad = patch("tars.voice.vad.shared_vad", return_value=None)
+        vad.start()
+        self.addCleanup(vad.stop)
+
     def make(self, frames, wake=None, speak=None):
         events: queue.Queue = queue.Queue()
         listener = VoiceListener(

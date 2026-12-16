@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- **Personal-assistant integrations, with permissions you control.** New `tars/integrations/`:
+  per-integration switches (screen reading, vision, camera, Phone Link calls, WhatsApp, email,
+  Telegram, Home Assistant), changed only in Settings or by the user's own spoken words ("enable
+  whatsapp", "revoke all permissions"), never by a tool. Switched-off tools are neither offered nor
+  run. Every tool has a level (read / low / confirm / restricted). Every run goes to
+  `logs/activity.jsonl` with secrets masked ("what have you done today?").
+  - Screen: Windows' built-in OCR (local, ~0.5 s per 1080p screenshot, exact text). Optional vision
+    descriptions of the screen or one camera photo through Groq (`qwen/qwen3.8-27b` accepts images).
+  - Calls through Phone Link (`tel:`), always confirmed, naming the number. WhatsApp Desktop and email
+    drafts are typed in for you to send yourself. SMTP sending (confirmed), read-only IMAP, Telegram notes
+    to yourself, Home Assistant control (locks, doors and alarms confirmed). Contacts with vCard import.
+  - Researched and rejected, with reasons in `docs/CAPABILITIES.md`: Twilio calls (no Indian caller ID
+    for calls to India), the WhatsApp Business API (paid, needs a verified business), answering or
+    recording Phone Link calls (no interface).
+- **Reminders survive restarts** (`reminders.json`). Ones missed while TARS was closed are announced.
+- **Neural voice-activity detection.** The Silero VAD v6 model bundled with faster-whisper decides
+  what is voice. Measured: fan, keyboard and tone noise no longer start a capture, and speech over a
+  fan ends ~0.6 s after the voice instead of ~3 s. Setting `vad_enabled`.
+- **Brain safety fixes found in live testing.** The exact confirmation question (who is called,
+  what is sent) is always shown, even if the model paraphrases. A second action in the same turn can
+  no longer replace the one awaiting your yes. A confirmed action's real result is reported even if
+  the model then goes offline (it said "offline" after a call had already been placed). A rate-limit
+  wait is no longer skipped because the local model was also down.
+- **Fewer tokens per request.** Tools are offered only when the conversation touches their topic.
+  Small talk now sends ~2,100 characters of tool definitions instead of ~5,100, which matters on
+  Groq's 8,000-tokens-a-minute free tier.
+- Settings window: an "Integrations and privacy" section with buttons for the activity history and
+  contacts file. The window scrolls, so it fits a 1080p screen.
+
 - **Security: the terminal tool's "safe command" allowlist could be bypassed.** `command_risk` collapsed line breaks before checking, but ran the original text, so `git status` + newline + `Remove-Item ...` was classified safe and ran without asking (a model-issued command, e.g. after prompt injection from a web page or file). Multi-line input now always asks. Also fixed: the allowlist matched string prefixes (`ver` allowed `verclsid.exe`), and "read-only" git forms that write or run programs (`git branch -D`, `git branch <name>`, `--output=`, `--ext-diff`, `--textconv`, `-c`) were auto-run; they now ask. Whole-word matching; regression test `test_safe_allowlist_cannot_be_bypassed`. 238 tests pass.
 
 - **Renamed AURA to TARS** everywhere: window, tray, voice and persona, wake
