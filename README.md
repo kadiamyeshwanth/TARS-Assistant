@@ -11,6 +11,7 @@ Inspired by TARS from *Interstellar*: four articulated brushed-aluminium slabs t
 ![Status](https://img.shields.io/badge/status-beta%201.0.0b1-orange)
 ![Tests](https://img.shields.io/badge/tests-268%20passing-2ea44f)
 ![LLM](https://img.shields.io/badge/brain-Groq%20%2B%20local%20Ollama-6E56CF)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 [Features](#features) · [See it](#see-it-in-action) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Safety](#safety-and-privacy) · [Capabilities](docs/CAPABILITIES.md) · [Changelog](CHANGELOG.md)
 
@@ -294,4 +295,4 @@ Implementation guide: [docs/project-log/architecture.md](docs/project-log/archit
 
 ## License
 
-No license file is included yet. All rights reserved by the author; please ask before redistributing or reusing this code.
+[MIT](LICENSE) © 2026 kadiamyeshwanth. Third-party models and libraries keep their own licenses (Kokoro, Vosk, Whisper and Silero VAD are Apache-2.0 or MIT).
