@@ -18,3 +18,5 @@ PyOpenGL>=3.1,<4
 kokoro-onnx>=0.4,<1
 ddgs>=9
 pypdf>=4
+requests>=2.31,<3
+opencv-python-headless>=4.9

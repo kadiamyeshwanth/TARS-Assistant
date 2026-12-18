@@ -29,6 +29,8 @@ dependencies = [
     "kokoro-onnx>=0.4,<1",
     "ddgs>=9",
     "pypdf>=4",
+    "requests>=2.31,<3",            # vision, Home Assistant, Telegram
+    "opencv-python-headless>=4.9",  # one-photo camera capture
 ]
 
 [project.optional-dependencies]

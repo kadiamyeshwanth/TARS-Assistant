@@ -1,65 +1,134 @@
+<div align="center">
+
 # TARS
 
-**TARS** is a Windows desktop assistant named after, and built around, a real-time 3D robot inspired by TARS from *Interstellar*: four articulated brushed-aluminium slabs that listen, think, gesture while they speak, walk, and fold into a wheel. It listens for a wake word, understands natural-language requests, performs guarded desktop actions, and answers in a deep, calm, slightly mechanical voice with adjustable humor, sarcasm, honesty, and professionalism.
+**A voice-first Windows desktop assistant with a real-time 3D robot, a tool-using AI brain, and permissions you control.**
 
-> **Status: beta 1.0.0b1.** TARS is a Windows-focused personal assistant. Review the safety notes before enabling automation, plugins, or network access.
+Inspired by TARS from *Interstellar*: four articulated brushed-aluminium slabs that listen, think, gesture while they speak, walk, and fold into a wheel.
 
-![TARS icon](assets/tars.png)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
+![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
+![Status](https://img.shields.io/badge/status-beta%201.0.0b1-orange)
+![Tests](https://img.shields.io/badge/tests-268%20passing-2ea44f)
+![LLM](https://img.shields.io/badge/brain-Groq%20%2B%20local%20Ollama-6E56CF)
 
-## Overview
+[Features](#features) · [See it](#see-it-in-action) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Safety](#safety-and-privacy) · [Capabilities](docs/CAPABILITIES.md) · [Changelog](CHANGELOG.md)
 
-Every message (typed, spoken, or sent to the local API) goes to one brain:
+![TARS answering in the main window](docs/images/main-window.png)
 
-~~~text
-Microphone or typed text
-  → wake word and speech recognition (Whisper, technical vocabulary)
-  → brain:
-      personality commands and yes/no answers      → instant
-      clear commands ("open VS Code", "pause music") → command system, instant
-      everything else → language model, streaming, with tools:
-          computer actions · files · terminal · system status · web search · memory
-  → reply shown as it is written and spoken sentence by sentence (Kokoro neural voice)
-  → TARS animates the state
-~~~
+<sub>A real session: the reply and the <code>system_status</code> tool call came from Groq's model reading this PC's live sensors.</sub>
 
-The language model is **Groq** (cloud, free tier, `openai/gpt-oss-120b`) with a **local Ollama** model (`qwen2.5:7b`) as the automatic fallback. Providers are switchable in config (Groq, Ollama, OpenAI, Gemini, or any OpenAI-compatible endpoint). Keys are read from environment variables only. If no model can answer, TARS says why and still runs direct commands; it never substitutes canned answers.
+</div>
 
-### Setting up the brain
+---
+
+## Features
+
+| | |
+| --- | --- |
+| **Talks like TARS** | Wake word "TARS", local Whisper speech recognition, neural voice-activity detection, and a deep, steady Kokoro neural voice. Interrupt any time. Adjustable humor, sarcasm, honesty and professionalism. |
+| **Thinks with tools** | A streaming LLM brain (Groq, with a local Ollama fallback) that runs real tools: apps, files, terminal, web search with sources, system status, and memory. It never claims something happened unless a tool result says so. |
+| **Sees your screen** | Reads on-screen text with Windows' built-in OCR, locally, in about half a second. Optional vision descriptions of the screen or a single camera photo. |
+| **Reaches people, with your OK** | Calls through Phone Link, WhatsApp and email drafts, SMTP sending, read-only inbox, Telegram notes to yourself. Every call and sent message waits for your yes. |
+| **Runs your home** | Home Assistant control. Locks, doors and alarms always ask first. |
+| **Remembers** | Lasting facts about you, a rolling conversation summary, and reminders that survive restarts. |
+| **Stays in your control** | Per-integration switches that only you can flip, four permission levels, and an activity history of everything it ran. |
+
+Everything listed works today. What needs setup, and what isn't possible from a laptop (and why), is documented in **[docs/CAPABILITIES.md](docs/CAPABILITIES.md)**.
+
+## See it in action
+
+The robot is the interface. It is drawn live with OpenGL 3.3 (brushed-metal shading, studio reflections, soft shadows, a reflective deck) and moved by a mechanical rig: four slabs on one hip axle, each able to swing, slide along its length and telescope. Its posture and its four screens always show what it is doing.
+
+![TARS in each state](docs/images/stage-states.png)
+
+| State | What you see |
+| --- | --- |
+| Idle | Small servo adjustments and the occasional fidget. Turns to face you as you orbit. Screens show status, time and personality dials. |
+| Listening | Straightens and leans in. The screens become a live microphone meter. |
+| Thinking | A stepped, ticking ripple across the slabs while the screens scan. |
+| Executing | The inner slabs clunk back and forth. Progress bars. |
+| Speaking | Gestures with the loudness of its voice. A waveform and the reply scroll across the screens. |
+| Fault | A jolt and a red readout. |
+
+**Body language.** Like physical TARS builds, it expresses itself mostly by sliding the centre slabs against the outer pair. It bows when thanked, laughs at a joke you asked for, nods at a greeting, tilts when it asks you something, and shrugs when it doesn't know. These fire on about 60% of fitting replies, so they never become a tic. Ask directly with "take a bow", "dance", "nod", "shrug" or "tilt your head".
+
+<div align="center">
+
+| Bow | Laugh | Wheel mode |
+| :---: | :---: | :---: |
+| ![TARS bowing](docs/images/gesture-bow.gif) | ![TARS laughing](docs/images/gesture-laugh.gif) | ![TARS folding into a wheel and rolling](docs/images/wheel-mode.gif) |
+| "Thanks, TARS." | "Tell me a joke." | "Wheel mode." |
+
+</div>
+
+Say "come here", "step back" or "turn around" to make it walk with a compass gait. Drag to orbit, scroll to zoom, double-click to reset the camera. Click TARS (or press <kbd>Ctrl</kbd>+<kbd>Space</kbd>) to talk, and press <kbd>Esc</kbd> to interrupt. Machines without OpenGL 3.3 get the same robot from a software renderer automatically.
+
+## Quick start
+
+**Requirements:** Windows 10 or 11, Python 3.12+, a microphone. The first run downloads the Vosk wake-word and Whisper models; the robot and the voice need nothing else.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py
+```
+
+### Give it a brain (free)
 
 1. Create a free API key at [console.groq.com](https://console.groq.com/keys).
-2. Store it for your Windows user (then restart TARS):
+2. Store it for your Windows user, then restart TARS:
 
-   ~~~powershell
+   ```powershell
    [Environment]::SetEnvironmentVariable("GROQ_API_KEY", "paste-your-key-here", "User")
-   ~~~
+   ```
 
-3. Check it with a live, timed test:
+3. Check everything:
 
-   ~~~powershell
-   python main.py --brain
-   ~~~
+   ```powershell
+   python main.py --selftest    # devices, models, OCR, voice detection, brain
+   python main.py --brain       # each provider, with a timed live reply
+   ```
 
-The offline fallback needs [Ollama](https://ollama.com) and `ollama pull qwen2.5:7b` (about 4.7 GB; on a 6 GB GPU it runs ~80% on the GPU). It is only preloaded when no cloud key is set.
+Optional offline fallback: install [Ollama](https://ollama.com), then `ollama pull qwen2.5:7b` (about 4.7 GB).
 
-## TARS
+### Try saying
 
-The robot is the interface. It is drawn live with OpenGL 3.3 (brushed-metal shading, studio reflections, shadows, a reflective deck) and animated by a mechanical rig: four slabs on one hip axle, each able to swing, slide along its length, and telescope.
+```text
+Hey TARS, what's on my screen?             Call Ravi
+Find my resume and read the summary        Send Priya a WhatsApp saying I'm running late
+What's in the news about AI today?         Turn off the bedroom light
+Remind me at 6 to call mom                 What have you done today?
+Run the tests in my project                Set humor to 60 percent
+Remember that my city is Hyderabad         Wheel mode
+```
 
-| TARS is… | TARS does |
-| --- | --- |
-| Idle | Small servo adjustments, an occasional fidget, and it turns to face you when you orbit the camera. Screens show status, time, and the personality dials. |
-| Listening | Straightens and leans in; the screens become a live microphone meter. |
-| Thinking | A stepped, ticking ripple across the slabs; screens scan. |
-| Executing | The inner slabs clunk back and forth; progress bars. |
-| Speaking | The slabs gesture with the loudness of the voice; a waveform and the reply scroll across the four screens. |
-| Done / fault | A quick fan-out flourish / a jolt and a red readout. |
-| Notification | Snaps to attention and flashes its screens. |
+## How it works
 
-Say "come here", "step back", "turn around", or "wheel mode" (or use the Controls panel) to make it walk with a compass gait or transform into the eight-spoke wheel and roll.
+Every message, whether spoken, typed or sent to the local API, goes to one brain:
 
-TARS also has body language, made the way physical TARS builds do it: by sliding the centre slabs against the outer pair rather than only swinging. It laughs at a joke you asked for, bows when thanked, gets excited at good news, tilts when it asks you something, shrugs when it doesn't know, and nods at a greeting (on about 60% of fitting replies, so it doesn't become a tic). Ask directly with "take a bow", "dance", "nod", "shrug", "tilt your head" or "sway". Drag to orbit, scroll to zoom, double-click to reset the camera. Click TARS (or press <kbd>Ctrl</kbd>+<kbd>Space</kbd>) to talk; <kbd>Esc</kbd> interrupts it.
+```mermaid
+flowchart TD
+    subgraph IN["Input"]
+        MIC["Microphone"] --> WAKE["Wake word<br/>(Vosk, offline)"] --> VAD["Voice detection<br/>(Silero VAD)"] --> STT["Speech to text<br/>(Whisper, local)"]
+        TYPED["Typed text or<br/>local HTTP API"]
+    end
+    STT --> BRAIN{"Brain"}
+    TYPED --> BRAIN
+    BRAIN -->|"permission or<br/>personality command"| INSTANT["Handled instantly<br/>(no model involved)"]
+    BRAIN -->|"clear command<br/>e.g. open VS Code"| CMD["Command system"]
+    BRAIN -->|"everything else"| LLM["Language model, streaming<br/>Groq → local Ollama"]
+    LLM <-->|"only switched-on,<br/>on-topic tools"| TOOLS["Tools<br/>apps · files · terminal<br/>web search · screen<br/>calls · messages<br/>smart home · memory"]
+    INSTANT --> OUT["Reply on screen and in<br/>Kokoro's neural voice"]
+    CMD --> OUT
+    LLM --> OUT
+    OUT --> STAGE["3D TARS shows<br/>what it is doing"]
+```
 
-Machines without OpenGL 3.3 get the same robot and animation from a software renderer automatically (or set <code>stage_renderer</code> to <code>software</code>).
+- **Honest by construction.** Clear lookups (system status, file searches, current events) run before the model answers, so it explains real results instead of guessing. A reply that claims an action or lookup with no tool behind it gets a visible correction.
+- **Built for free tiers.** Groq rotates across three models (`openai/gpt-oss-120b`, then `qwen/qwen3.8-27b`, then `openai/gpt-oss-20b`) and waits out short rate limits instead of going offline. Tools are offered only when the conversation is about them, which saves about 750 tokens per small-talk request.
+- **Low latency.** Replies stream to the screen and are spoken sentence by sentence while the model is still writing. A 25-case live evaluation (`scripts/eval_brain.py`) passes 25/25, typically starting to answer in under a second.
 
 ### Personality
 
@@ -69,210 +138,160 @@ Machines without OpenGL 3.3 get the same robot and animation from a software ren
 | Sarcasm | 40% | Understated, never cruel. |
 | Honesty | 90% | How blunt answers are. It never permits invented facts. |
 | Professionalism | 60% | Reins in the jokes and sarcasm. |
-| Responses | brief | brief, balanced, or detailed. |
+| Responses | balanced | Brief, balanced or detailed. |
 
-Change them on the Controls panel or by voice: "set humor to 60 percent", "turn your sarcasm down", "what's your honesty setting?", "be more detailed". The same profile drives the local-model system prompt and the offline replies.
+Change them in the Controls drawer or by voice: "set humor to 60 percent", "turn your sarcasm down", "what's your honesty setting?".
 
 ### Voice
 
-TARS speaks with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), a local neural TTS model (82M parameters, CPU). Its voice is a fixed blend of two deep male voices (`am_onyx` 60% + `bm_lewis` 40%), lowered slightly, with an original mechanical processing chain on top: an original identity, identical in every reply, not a clone of anyone. Replies are spoken sentence by sentence while the model is still writing; markdown, code and links are kept off the audio, and abbreviations, units and technical terms are expanded. Windows SAPI remains as a fallback. Pitch, pace and mechanical character are live sliders.
+[Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (82M parameters, local, CPU) speaks with a fixed blend of two deep voices plus an original mechanical processing chain: one consistent identity, not a clone of anyone. Markdown, code and links stay off the audio; units and technical terms are expanded. The listener uses the Silero VAD model bundled with faster-whisper. In tests with synthetic noise, fans, keyboards and music never started a capture, and speech over a fan ended about 0.6 s after the voice stopped instead of about 3 s.
 
-Voice controls: **TALK** (or click TARS, Ctrl+Space) listens, and interrupts TARS if it is speaking; **Esc** or "stop" interrupts; saying "TARS" while it talks barges in (best with headphones); **MIC** mutes (Ctrl+M); **PAUSE** / resume (Ctrl+P); **REPEAT** (Ctrl+R, or "repeat that"); **LOOP** keeps the conversation going without the wake word.
-
-### Memory
-
-TARS remembers lasting facts you tell it (preferences, projects, names) in `memory.json`, retrieves only the ones relevant to each message, and keeps a rolling summary plus recent turns of the conversation in `conversation.json` so context survives restarts. It refuses to store passwords, keys, card/account numbers and ID numbers. View, delete, or switch memory off in Controls → Memory; "Clear conversation" forgets the chat history.
-
-## Implemented capabilities
-
-| Area | Available now |
+| Control | Action |
 | --- | --- |
-| Voice and interface | Vosk wake word, Whisper/Vosk/Google speech-to-text options, Windows SAPI speech with TARS-style processing, interruption, follow-up listening, tray app, first-run setup, and the 3D TARS stage. |
-| Desktop automation | Launch known apps, discover Start Menu apps safely, open folders/sites/searches/YouTube, manage windows, control media, and inspect battery, storage, time, clipboard, network, IP, and processes. |
-| Files and productivity | Create, find, open, rename, move, and recycle-bin-delete files; timers, reminders, focus sessions, tasks, daily briefings, memory, and conversational context. |
-| Development | Find/open projects, terminal access, Git status, and validated branch, checkout, commit, push, and pull actions. |
-| Personal data | Open-Meteo weather, private iCal/ICS calendars, GitHub pages inferred from a project origin remote, and local BM25 note search. |
-| Brain | Streaming LLM conversation (Groq, local Ollama fallback) with tool calling: PC actions, files, terminal (validated), system status, web search with sources, memory. |
-| Screen and camera | Reads the screen with Windows' built-in OCR (local). Optional: describe the screen or a single camera photo with Groq's vision model. |
-| Calls and messages | Contacts (`contacts.json`, vCard import); calls through Phone Link after you confirm; WhatsApp and email drafts you send yourself; SMTP sending (confirmed) and read-only IMAP inbox; Telegram notifications to yourself. |
-| Smart home | Home Assistant devices: read states, control lights and switches; locks, doors and alarms ask first. |
-| Extensions | YAML workflows, Python plugins, and an authenticated local HTTP API. |
-
-**Full, honest status, including what needs setup and what isn't possible from a laptop and why:
-[docs/CAPABILITIES.md](docs/CAPABILITIES.md).**
+| **TALK**, click TARS, <kbd>Ctrl</kbd>+<kbd>Space</kbd> | Listen (interrupts TARS if it is speaking) |
+| <kbd>Esc</kbd>, "stop", or saying "TARS" while it talks | Interrupt |
+| **MIC** <kbd>Ctrl</kbd>+<kbd>M</kbd> · **PAUSE** <kbd>Ctrl</kbd>+<kbd>P</kbd> · **REPEAT** <kbd>Ctrl</kbd>+<kbd>R</kbd> | Mute, pause or resume, repeat the last reply |
+| **LOOP** | Continuous conversation without the wake word |
 
 ## Safety and privacy
 
-- **Integrations have switches** (Settings → Integrations and privacy, or say "enable whatsapp" / "turn off the camera" / "revoke all permissions"). Only screen reading (local) is on by default. A switched-off integration's tools are neither offered nor run, and no tool or model can switch one on.
-- **Four permission levels**: read, low, confirm and restricted. Calls, sent emails, unlocking and anything else that reaches another person or the house wait for your yes, and show the exact recipient, number or text. Only one action can wait at a time.
-- **Activity history**: every tool run, its level, whether you confirmed it, and the outcome, in `logs/activity.jsonl` with secrets masked. Ask "what have you done today?".
-- Integration secrets (SMTP, IMAP, Telegram, Home Assistant) are read from environment variables only; they are never written to config.json or logs.
-- A three-tier policy separates safe, confirm-required, and always-confirm actions.
-- Unknown app launches require approval. File deletion uses the Windows Recycle Bin.
-- <code>--dry-run</code> plans potentially destructive work without executing it; Safe Mode allows read-only behavior only.
-- The audit log masks secrets such as API keys and passwords.
-- Wake-word detection and the preferred Whisper path operate locally after model download. Screen analysis is sent only to the configured local Ollama server, never to OpenAI.
-- Plugins are trusted local Python code and run with the current Windows user's permissions.
-- The optional API binds to localhost by default. Exposing it to a network is a deliberate configuration decision.
+TARS acts on your computer, so it is built to stay inside clear lines.
 
-## Requirements
+```mermaid
+sequenceDiagram
+    actor You
+    participant T as TARS
+    participant M as Model
+    participant P as Phone Link
+    You->>T: "Call Ravi"
+    T->>M: request + tools (only switched-on integrations)
+    M->>T: call_contact("Ravi")
+    T->>T: look up contact · risk = confirm · log it
+    T->>You: "Call Ravi Kumar (+91…) through Phone Link?"
+    You->>T: "Yes"
+    T->>P: tel: link (your phone places the call)
+    T->>You: real result, logged as confirmed
+```
 
-- Windows 10 or Windows 11
-- Python **3.12 or newer**
-- A microphone for voice control
-- Windows SAPI voices for spoken responses
+<img align="right" width="420" src="docs/images/settings-integrations.png" alt="Integration switches in Settings">
 
-For the brain, a free Groq API key (see *Setting up the brain*) and, for the offline fallback, [Ollama](https://ollama.com/) with <code>qwen2.5:7b</code>.
+- **Integration switches.** Screen reading, vision, camera, calls, WhatsApp, email, Telegram and Home Assistant each have a switch in Settings. You can also say "enable whatsapp", "turn off the camera" or "revoke all permissions". Only local screen reading is on by default.
+- **Only you can grant access.** Spoken switch commands are handled before any model sees the text, and no tool can enable an integration. A web page or file TARS reads cannot give it new powers.
+- **Four permission levels.** *read*, *low*, *confirm* and *restricted*. Calls, sent emails, unlocking a door, overwriting files and anything else that reaches another person show the exact recipient, number or text and wait for your yes. Only one action can wait at a time, and destructive commands are refused outright.
 
-The first graphical run downloads the Vosk wake-word model and a Whisper model; an internet connection is required for those. The 3D robot needs no downloads.
+<br clear="right"/>
 
-## Quick start
+- **Activity history.** Every tool run is logged with its level, whether you confirmed it, and its outcome, with secrets masked. Ask "what have you done today?" or open it from Settings.
+- **Secrets stay out of files.** API keys and integration credentials are read from environment variables only. They are never written to config, logs or the repository.
+- **Private by default.** Wake word, speech recognition, voice, OCR and memory run locally. Data leaves the PC only for the language model and for integrations you switch on; each switch says what it sends where.
+- **Guard rails.** Unknown app launches need approval, deletions go to the Recycle Bin, `--dry-run` plans without acting, and Safe Mode allows read-only actions only.
 
-From PowerShell in the project directory:
+## Integrations
 
-~~~powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python main.py
-~~~
+| Integration | Default | Needs |
+| --- | --- | --- |
+| Screen reading (Windows OCR) | on | nothing, local |
+| Screen and camera understanding | off | `GROQ_API_KEY`; the image is sent to Groq for that request |
+| Camera (one photo on request, never streamed) | off | a webcam |
+| Phone calls | off | Phone Link paired with your phone over Bluetooth |
+| WhatsApp drafts | off | WhatsApp Desktop |
+| Email | off | drafts: nothing. Sending: `TARS_SMTP_HOST`, `TARS_SMTP_USER`, `TARS_SMTP_PASSWORD` (app password). Inbox: `TARS_IMAP_HOST` |
+| Telegram notes to yourself | off | `TARS_TELEGRAM_BOT_TOKEN`, `TARS_TELEGRAM_CHAT_ID` |
+| Home Assistant | off | `TARS_HA_URL`, `TARS_HA_TOKEN` |
 
-If activation is unavailable, call the virtual-environment interpreter directly:
+Contacts live in `contacts.json`. Fill it by voice ("save Ravi's number as 98765 43210"), import a `.vcf` export, or edit the file from Settings. Some features were researched and left out on purpose: automatic WhatsApp sending, calls from a TARS phone number, and answering calls. The [capabilities guide](docs/CAPABILITIES.md) explains why.
 
-~~~powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py
-~~~
+## Commands and tools
 
-Complete the first-run dialog, then use the wake word or the Start button/text input.
-
-## Running TARS
-
-~~~powershell
-python main.py
-python main.py --text "open calculator"
+```powershell
+python main.py                                  # the app
+python main.py --text "open calculator"         # one command, no UI
 python main.py --dry-run --text "move report.docx to Documents"
-python main.py --selftest
-python main.py --brain              # providers, models, and a timed live reply
-python scripts/eval_brain.py        # 25-case live evaluation of the brain
-python main.py --startup
-python main.py --version
-~~~
-
-Example requests:
-
-~~~text
-Open Chrome
-Search YouTube for lo-fi music
-Create a file called ideas.txt in Documents
-Find my resume
-Remember that my city is Hyderabad
-What's the weather today?
-Open my BTP project
-What is this error?
-Search my notes for retry logic
-Enter safe mode
-Set humor to 60 percent
-Wheel mode
-~~~
-
-Potentially disruptive actions—including deletes, moves, shutdown, Git writes, and unknown app launches—are confirmed according to the active policy.
+python main.py --selftest                       # health check
+python main.py --brain                          # providers and a live reply
+python scripts/eval_brain.py --pace 20          # 25-case live evaluation
+python scripts/capture_visuals.py --chat        # regenerate the images in this README
+python main.py --startup                        # start with Windows
+```
 
 ## Data and configuration
 
-TARS stores runtime state in <code>%USERPROFILE%\.tars</code> by default. Set <code>TARS_HOME</code> to use another location.
+Runtime data lives in `%USERPROFILE%\.tars` (override with `TARS_HOME`):
 
-> **Renamed from AURA.** This project used to be called AURA. On first start, TARS moves an existing <code>%USERPROFILE%\.aura</code> folder to <code>.tars</code> (settings, memories, downloaded models; nothing is copied or lost) and changes a saved wake word of "aura" to "tars". Environment variables are now <code>TARS_*</code> (<code>TARS_HOME</code>, <code>TARS_OLLAMA_HOST</code>, <code>TARS_LLM_API_KEY</code>, …); <code>GROQ_API_KEY</code> and the other provider keys are unchanged.
-
-~~~text
+```text
 %USERPROFILE%\.tars\
-├── config.json             settings, including API configuration
-├── memory.json             remembered facts and paths
-├── tasks.json              task-list data
-├── reminders.json          pending reminders (re-armed on start)
-├── contacts.json           people TARS can call or message
-├── skills\                 user YAML workflows
-├── plugins\                user Python plugins
-├── models\                 downloaded speech models
+├── config.json        settings, integration switches
+├── memory.json        remembered facts
+├── conversation.json  rolling summary and recent turns
+├── tasks.json         to-do list
+├── reminders.json     pending reminders (re-armed on start)
+├── contacts.json      people TARS can call or message
+├── skills\            your YAML workflows
+├── plugins\           your Python plugins
+├── models\            speech and voice models
 └── logs\
     ├── tars.log
-    ├── commands.jsonl      masked audit trail
-    └── activity.jsonl      every tool run: risk level, confirmed or not, outcome
-~~~
+    ├── commands.jsonl  masked audit trail
+    └── activity.jsonl  every tool run: level, confirmed or not, outcome
+```
 
-The Controls drawer in the main window holds personality, voice character, and stage options. Tray → Settings controls microphone, wake word, base voice, safety prompts, local-model options, screen awareness, briefing, API, weather, calendar, and project roots.
+> **Renamed from AURA.** On first start TARS moves an existing `%USERPROFILE%\.aura` folder to `.tars`, so nothing is lost, and updates a saved wake word of "aura" to "tars". Environment variables are now `TARS_*`.
 
 ## Extend TARS
 
-### Workflows
+- **Workflows.** YAML files in `.tars\skills\` map a trigger phrase to normal TARS intents, which still pass the safety policy. See [skills/start_coding.yaml](skills/start_coding.yaml).
+- **Plugins.** Python files in `.tars\plugins\` export `PLUGIN` with regex patterns and a handler. Use `risk="confirm"` for actions that need approval. See [examples/plugins/greeter.py](examples/plugins/greeter.py).
+- **Local HTTP API.** Enable it in Settings. It listens on `127.0.0.1:8765` with a bearer token from `config.json`, and commands go through the same confirmations as voice.
 
-Put YAML workflows in <code>%USERPROFILE%\.tars\skills\</code>. A workflow maps an exact trigger phrase to normal TARS intents, which still pass through the usual safety policy. See [skills/start_coding.yaml](skills/start_coding.yaml).
+  ```powershell
+  $token = (Get-Content "$env:USERPROFILE\.tars\config.json" | ConvertFrom-Json).api_token
+  Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8765/command" -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body '{"text":"open calculator","speak":true}'
+  ```
 
-### Plugins
-
-Put Python plugins in <code>%USERPROFILE%\.tars\plugins\</code>. A plugin exports <code>PLUGIN</code> (or <code>PLUGINS</code>) with regular-expression patterns and a handler. Start with [examples/plugins/greeter.py](examples/plugins/greeter.py). Use <code>risk="confirm"</code> for a plugin action that needs approval.
-
-## Local HTTP API
-
-Enable the API in Settings. It listens on <code>127.0.0.1:8765</code> by default and generates a bearer token in <code>config.json</code> on first start. Commands use the same confirmation flow and policy as UI and voice requests.
-
-~~~powershell
-$token = (Get-Content "$env:USERPROFILE\.tars\config.json" | ConvertFrom-Json).api_token
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8765/command" -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body '{"text":"open calculator","speak":true}'
-~~~
-
-| Method | Endpoint | Authentication | Purpose |
-| --- | --- | --- | --- |
-| GET | <code>/health</code> | No | Service availability. |
-| GET | <code>/status</code> | Bearer token | Version, state, safe-mode, and pending-confirmation status. |
-| POST | <code>/command</code> | Bearer token | Accepts a text command and optional speech flag. |
-
-Setting <code>api_bind</code> to <code>0.0.0.0</code> exposes the service to the network. Use only a trusted network and protect the token.
+  | Method | Endpoint | Auth | Purpose |
+  | --- | --- | --- | --- |
+  | GET | `/health` | none | availability |
+  | GET | `/status` | bearer | version, state, safe mode, pending confirmation |
+  | POST | `/command` | bearer | run a text command, optionally spoken |
 
 ## Testing
 
-Tests create an isolated <code>TARS_HOME</code> and stub model backends, avoiding personal data and network use.
+```powershell
+python -m unittest discover -s tests
+```
 
-~~~powershell
-python -m unittest discover -s tests -v
-~~~
-
-The suite covers orchestration, parsing, context, security, workflows, plugins, voice, TTS, conversation, personality, the TARS rig and animator, voice processing, calendar, GitHub, notes, API, screen handling, projects, Git, safe mode, and planning. CI runs the same command on Windows; see [.github/workflows/ci.yml](.github/workflows/ci.yml).
+268 tests run against an isolated `TARS_HOME` with model backends stubbed. They never touch your data, the network, or your desktop (app launches are recorded, not opened). They cover the brain and its honesty guards, tools and permissions, integrations, voice pipeline and VAD endpointing, personality, the 3D rig and animator, safety policy, API, and more. CI runs the same suite on Windows ([ci.yml](.github/workflows/ci.yml)).
 
 ## Packaging
 
-~~~powershell
+```powershell
 python -m pip install pyinstaller
 python -m PyInstaller tars.spec --noconfirm
 .\dist\TARS\TARS.exe --selftest
-~~~
+```
 
-Compile [installer/tars.iss](installer/tars.iss) with Inno Setup 6 to make the per-user installer. Uninstall does not remove TARS data.
+Compile [installer/tars.iss](installer/tars.iss) with Inno Setup 6 for a per-user installer. Uninstalling keeps your TARS data.
 
 ## Project layout
 
-~~~text
-main.py                 entry point and command-line interface
-tars\actions\           Windows, browser, file, productivity, and service actions
-tars\core\              assistant orchestration, planning, context, audit, state
-tars\nlp\               rule parser and local-model fallbacks
-tars\voice\             audio, wake word, endpointing, STT, TTS, voice processing
-tars\stage\              3D TARS: rig, animator, shaders, OpenGL stage, software fallback, screens
-tars\ui\                main window and HUD, settings, tray, onboarding, shared style
-tars\brain\             providers, conversation manager, tools, web research, memory
-tars\personality\       humor/sarcasm/honesty/professionalism dials, persona and per-turn directives
-tars\conversation\      Ollama client for the vision and command-guess features
-tars\knowledge\         local note indexing and retrieval
-tars\security\          risk classification and policy
-tars\skills\            workflow registry
-tars\plugins\           plugin loading
-docs\project-log\       architecture and operations notes
-tests\                   automated tests
-~~~
+```text
+main.py               entry point, CLI, self-test
+tars/brain/           providers, conversation loop, tools, web research, memory
+tars/integrations/    switches, screen/camera, contacts, calls and messages, email, Telegram, Home Assistant
+tars/voice/           audio, wake word, VAD, endpointing, speech-to-text, Kokoro TTS, voice effects
+tars/stage/           3D TARS: rig, animator, shaders, OpenGL stage, software fallback, screens
+tars/personality/     dials, persona, per-turn style directives
+tars/ui/              main window and HUD, settings, tray, onboarding
+tars/core/            orchestration, planning, context, audit and activity logs
+tars/actions/         Windows, files, browser, media, productivity, git, projects
+tars/security/        risk classification and policy
+docs/                 capabilities guide, architecture notes, images
+scripts/              live brain evaluation, README visuals
+tests/                automated tests
+```
 
-For an implementation-level guide, read [docs/project-log/architecture.md](docs/project-log/architecture.md). See [CHANGELOG.md](CHANGELOG.md) for release history.
+Implementation guide: [docs/project-log/architecture.md](docs/project-log/architecture.md). Release history: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-No license file is currently included. Do not assume rights to redistribute, modify, or use this project beyond the author's permission.
+No license file is included yet. All rights reserved by the author; please ask before redistributing or reusing this code.
